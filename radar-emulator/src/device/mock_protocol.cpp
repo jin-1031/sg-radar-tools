@@ -47,13 +47,16 @@ namespace
 	}
 }
 
+std::size_t mock::retinaPayloadSize(const retina::Frame& frame)
+{
+	return sizeof(RetinaFrameHeaderRaw) + frame.points.size() * sizeof(pcr::Point) +
+		(frame.targets.empty() ? 0 : sizeof(RetinaFrameHeaderRaw) + frame.targets.size() * sizeof(RetinaTargetRaw));
+}
+
 std::vector<std::uint8_t> mock::encodeRetinaPacket(const retina::Frame& frame)
 {
 	std::vector<std::uint8_t> payload;
-	payload.reserve(
-		sizeof(RetinaFrameHeaderRaw) * 2 +
-		frame.points.size() * (sizeof(float) * 5 + sizeof(std::int32_t)) +
-		frame.targets.size() * sizeof(RetinaTargetRaw));
+	payload.reserve(retinaPayloadSize(frame));
 
 	RetinaFrameHeaderRaw pointHeader;
 	pointHeader.frameCount = frame.frameCount;

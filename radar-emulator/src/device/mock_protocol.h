@@ -3,6 +3,7 @@
 #include "../../../radar-studio/src/device/retina.h"
 
 #include <cstdint>
+#include <cstddef>
 #include <vector>
 
 namespace mock
@@ -11,4 +12,5 @@ namespace mock
 	inline constexpr std::uint16_t kDevicePort = 29172;
 
 	std::vector<std::uint8_t> encodeRetinaPacket(const retina::Frame& frame);
+	std::size_t retinaPayloadSize(const retina::Frame& frame);
 }

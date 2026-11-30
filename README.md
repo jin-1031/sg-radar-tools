@@ -22,6 +22,7 @@ RETINA-4SN 레이더의 포인트 클라우드를 PC에서 수신하고 시각�
 
 - PCR → CSV 변환과 다중 Session 선택, 원본 프레임 번호·포인트 값 보존
 - CSV의 정수 마이크로초 `timestamp_us`와 프레임 간 `delta_us` 누적
+- [PCR 증강 도구](tools/pcr/AUGMENTATION.md)의 점·프레임 제거, 시간축 변형 및 평가용 명세 생성
 - TCP/HTTP 탐색 제한시간, 연결 오류 진단 및 자동 재연결
 - 연결 종료 시 녹화 중단과 메모리 Session 보존
 - Studio의 한글 로그·폰트·파일 경로 처리와 Recording 입력 검증
@@ -34,7 +35,7 @@ RETINA-4SN 레이더의 포인트 클라우드를 PC에서 수신하고 시각�
 - Windows 10/11 x64와 OpenGL을 지원하는 그래픽 드라이버
 - Visual Studio 2022 17.14 계열: **C++를 사용한 데스크톱 개발**, MSVC v143, Windows SDK
 - Git for Windows: 저장소 다운로드용
-- Python: PCR 읽기·CSV 변환에만 필요
+- Python: PCR 읽기·CSV 변환·증강 CLI에 필요
 
 C++ 프로젝트는 C++20을 사용합니다. Asio, GLFW, Dear ImGui, ImPlot/ImPlot3D, zstd는
 `common/thirdparty/`에 포함되어 있으며 CMake나 별도 패키지 설치 없이 빌드합니다.

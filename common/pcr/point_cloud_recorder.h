@@ -20,6 +20,9 @@ public:
 
 	bool serializeToStream(std::ostream& os);
 	bool deserializeFromStream(std::istream& is);
+	bool serializePreservingHeader(std::ostream& os, const RecordHeader& source);
+	bool deserializePreservingHeader(std::istream& is, RecordHeader& source);
+	static uint64_t frameRecordSize(const pcr::Frame& frame);
 
 	void clear();
 
@@ -62,7 +65,9 @@ private:
 	bool hasSessionName(const std::string& name) const;
 	std::string allocateUnusedSessionName() const;
 	std::string makeUniqueCopyName(const std::string& source_name) const;
-	bool deserializeImpl(const RecordHeader& header, std::vector<std::uint8_t>& binary);
+	bool serializeImpl(std::ostream& os, RecordHeader header);
+	bool readFile(std::istream& is, RecordHeader& header, bool strict);
+	bool deserializeImpl(const RecordHeader& header, std::vector<std::uint8_t>& binary, bool strict);
 
 private:
 	std::unordered_map<SessionID, RecordSession> m_sessions;

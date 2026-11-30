@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <istream>
+#include <limits>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -30,14 +31,6 @@ namespace
 		return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 	}
 
-	uint64_t calc_frame_byte_size(const pcr::Frame& frame)
-	{
-		return sizeof(frame.packetSize) + sizeof(frame.frameCount) + sizeof(frame.deltaUs) +
-			sizeof(uint64_t) + frame.points.size() * sizeof(pcr::Point) +
-			sizeof(uint64_t) + frame.targets.size() * sizeof(pcr::Target) +
-			sizeof(uint64_t);
-	}
-
 	template <class T>
 	void serialize(std::vector<uint8_t>& binary, const T& data)
 	{
@@ -49,6 +42,8 @@ namespace
 	void serialize_array(std::vector<uint8_t>& binary, const T* data, size_t size)
 	{
 		static_assert(std::is_trivial_v<T>, "Only trivial types can be serialized with serialize_array");
+		if (size == 0)
+			return;
 		binary.resize(binary.size() + size * sizeof(T));
 		std::memcpy(binary.data() + binary.size() - size * sizeof(T), data, size * sizeof(T));
 	}
@@ -102,8 +97,10 @@ namespace
 	template <class T>
 	bool deserialize_array(std::vector<uint8_t>& binary, size_t& offset, T* data, size_t size)
 	{
-		if (binary.size() < offset + size * sizeof(T))
+		if (size > (binary.size() - offset) / sizeof(T))
 			return false;
+		if (size == 0)
+			return true;
 
 		std::memcpy(data, binary.data() + offset, size * sizeof(T));
 		offset += size * sizeof(T);
@@ -116,6 +113,8 @@ namespace
 	{
 		uint64_t length;
 		PROPAGATE_ERROR(deserialize(binary, offset, length));
+		if (length > binary.size() - offset)
+			return false;
 		str.resize(length);
 		return deserialize_array(binary, offset, str.data(), length);
 	}
@@ -131,10 +130,14 @@ namespace
 		PROPAGATE_ERROR(deserialize(binary, offset, frame.deltaUs));
 
 		PROPAGATE_ERROR(deserialize(binary, offset, point_count));
+		if (point_count > (binary.size() - offset) / sizeof(pcr::Point))
+			return false;
 		frame.points.resize(point_count);
 		PROPAGATE_ERROR(deserialize_array(binary, offset, frame.points.data(), frame.points.size()));
 
 		PROPAGATE_ERROR(deserialize(binary, offset, target_count));
+		if (target_count > (binary.size() - offset) / sizeof(pcr::Target))
+			return false;
 		frame.targets.resize(target_count);
 		PROPAGATE_ERROR(deserialize_array(binary, offset, frame.targets.data(), frame.targets.size()));
 
@@ -235,6 +238,26 @@ PointCloudRecorder::PointCloudRecorder()
 
 bool PointCloudRecorder::serializeToStream(std::ostream& os)
 {
+	RecordHeader header = pcr::makeFileHeader();
+	header.timestamp = get_unix_time_ms();
+	header.sensorSpec = m_sensorSpec;
+	return serializeImpl(os, header);
+}
+
+bool PointCloudRecorder::serializePreservingHeader(std::ostream& os, const RecordHeader& source)
+{
+	return pcr::isValidFileHeader(source) && serializeImpl(os, source);
+}
+
+uint64_t PointCloudRecorder::frameRecordSize(const pcr::Frame& frame)
+{
+	return sizeof(frame.packetSize) + sizeof(frame.frameCount) + sizeof(frame.deltaUs) +
+		sizeof(uint64_t) + frame.points.size() * sizeof(pcr::Point) +
+		sizeof(uint64_t) + frame.targets.size() * sizeof(pcr::Target) + sizeof(uint64_t);
+}
+
+bool PointCloudRecorder::serializeImpl(std::ostream& os, RecordHeader header)
+{
 	std::vector<uint8_t> comp;
 	uint64_t total_frame_count = 0;
 
@@ -270,54 +293,65 @@ bool PointCloudRecorder::serializeToStream(std::ostream& os)
 	if (ZSTD_isError(compressed_size))
 		return false;
 
-	RecordHeader header = pcr::makeFileHeader();
-	header.timestamp = get_unix_time_ms();
-	header.sensorSpec = m_sensorSpec;
 	header.sessionCount = m_sessions.size();
 	header.totalFrameCount = total_frame_count;
-	std::memset(header.reserved, 0, sizeof(header.reserved));
 	header.uncompressedSize = comp.size();
 	header.compressedSize = static_cast<uint64_t>(compressed_size);
 
 	os.write(reinterpret_cast<const char*>(&header), sizeof(header));
 	os.write(reinterpret_cast<const char*>(comp_buf.data()), static_cast<std::streamsize>(compressed_size));
 
-	comp.clear();
-
-	return true;
+	return static_cast<bool>(os);
 }
 
 bool PointCloudRecorder::deserializeFromStream(std::istream & is)
 {
+	RecordHeader header{};
+	if (!readFile(is, header, false))
+		return false;
+	m_sensorSpec.rangeMinY = 0.0f;
+	return true;
+}
+
+bool PointCloudRecorder::deserializePreservingHeader(std::istream& is, RecordHeader& source)
+{
+	return readFile(is, source, true);
+}
+
+bool PointCloudRecorder::readFile(std::istream& is, RecordHeader& header, bool strict)
+{
 	clear();
 
-	if (!is)
+	if (!is.read(reinterpret_cast<char*>(&header), sizeof(header)) || !pcr::isValidFileHeader(header))
 		return false;
-
-	RecordHeader header;
-	is.read(reinterpret_cast<char*>(&header), sizeof(header));
-
-	if (!pcr::isValidFileHeader(header))
+	constexpr uint64_t maxToolBytes = 512ULL * 1024 * 1024;
+	if (header.uncompressedSize < sizeof(pcr::kPayloadMagic) ||
+		header.compressedSize > static_cast<uint64_t>((std::numeric_limits<std::streamsize>::max)()) ||
+		header.uncompressedSize > (std::numeric_limits<size_t>::max)() ||
+		header.compressedSize > (std::numeric_limits<size_t>::max)() ||
+		(strict && (header.compressedSize > maxToolBytes || header.uncompressedSize > maxToolBytes)))
 		return false;
 
 	std::vector<uint8_t> comp_buf(header.compressedSize);
-	is.read(reinterpret_cast<char*>(comp_buf.data()), header.compressedSize);
+	if (comp_buf.empty() || !is.read(reinterpret_cast<char*>(comp_buf.data()), header.compressedSize))
+		return false;
+	if (strict && (is.peek() != std::char_traits<char>::eof() ||
+		ZSTD_findFrameCompressedSize(comp_buf.data(), comp_buf.size()) != comp_buf.size()))
+		return false;
 
 	std::vector<uint8_t> binary(header.uncompressedSize);
 	const size_t decompressed_size = ZSTD_decompress(
 		binary.data(), binary.size(),
 		comp_buf.data(), comp_buf.size());
-	if (ZSTD_isError(decompressed_size))
+	if (ZSTD_isError(decompressed_size) || (strict && decompressed_size != binary.size()))
 		return false;
 
-	if (!deserializeImpl(header, binary))
+	binary.resize(decompressed_size);
+	if (!deserializeImpl(header, binary, strict))
 	{
 		clear();
 		return false;
 	}
-
-	// TODO: Remove later when binary data is fixed
-	m_sensorSpec.rangeMinY = 0.0f;
 
 	return true;
 }
@@ -526,7 +560,7 @@ void PointCloudRecorder::appendFrame(SessionID id, const RecordFrame& frame)
 	if (auto it = m_sessions.find(id); it != m_sessions.end())
 	{
 		auto& session = it->second;
-		auto byte_size = calc_frame_byte_size(frame.frame);
+		auto byte_size = frameRecordSize(frame.frame);
 		session.frames.emplace_back(frame.frame, byte_size);
 		session.lengthUs += frame.frame.deltaUs;
 		session.bytes += byte_size;
@@ -540,7 +574,7 @@ void PointCloudRecorder::insertFrame(SessionID id, const RecordFrame& frame, siz
 		assert(offset <= it->second.frames.size());
 		
 		auto& session = it->second;
-		auto byte_size = calc_frame_byte_size(frame.frame);
+		auto byte_size = frameRecordSize(frame.frame);
 
 		if (offset == session.frames.size())
 			session.frames.emplace_back(frame.frame, byte_size);
@@ -559,7 +593,7 @@ void PointCloudRecorder::overwriteFrame(SessionID id, const RecordFrame& frame, 
 		assert(offset <= it->second.frames.size());
 
 		auto& session = it->second;
-		auto byte_size = calc_frame_byte_size(frame.frame);
+		auto byte_size = frameRecordSize(frame.frame);
 
 		if (offset == session.frames.size())
 			session.frames.emplace_back(frame.frame, byte_size);
@@ -655,7 +689,7 @@ std::string PointCloudRecorder::makeUniqueCopyName(const std::string& source_nam
 	}
 }
 
-bool PointCloudRecorder::deserializeImpl(const RecordHeader& header, std::vector<uint8_t>& binary)
+bool PointCloudRecorder::deserializeImpl(const RecordHeader& header, std::vector<uint8_t>& binary, bool strict)
 {
 	m_sensorSpec = header.sensorSpec;
 
@@ -666,6 +700,7 @@ bool PointCloudRecorder::deserializeImpl(const RecordHeader& header, std::vector
 	if (magic != pcr::kPayloadMagic)
 		return false;
 
+	uint64_t framesRead = 0;
 	for (uint64_t i = 0; i < header.sessionCount; ++i)
 	{
 		RecordSession session;
@@ -680,17 +715,24 @@ bool PointCloudRecorder::deserializeImpl(const RecordHeader& header, std::vector
 		PROPAGATE_ERROR(deserialize(binary, offset, session.description));
 		PROPAGATE_ERROR(deserialize(binary, offset, session.tag));
 		PROPAGATE_ERROR(deserialize(binary, offset, frame_count));
+		if (frame_count > (binary.size() - offset) / frameRecordSize(pcr::Frame{}))
+			return false;
 		session.frames.resize(frame_count);
 		for (auto& frame : session.frames)
 			PROPAGATE_ERROR(deserialize(binary, offset, frame));
 		PROPAGATE_ERROR(deserialize(binary, offset, bookmark_count));
+		if (bookmark_count > (binary.size() - offset) / (2 * sizeof(uint64_t)))
+			return false;
 		session.bookmarks.resize(bookmark_count);
 		for (auto& bookmark : session.bookmarks)
 			PROPAGATE_ERROR(deserialize(binary, offset, bookmark));
 
+		if (strict && m_sessions.find(session.id) != m_sessions.end())
+			return false;
+		framesRead += frame_count;
 		m_sessionOrder.push_back(session.id);
 		m_sessions[session.id] = std::move(session);
 	}
 
-	return true;
+	return !strict || (offset == binary.size() && framesRead == header.totalFrameCount);
 }
