@@ -30,7 +30,7 @@ public:
 
 	bool start();
 	void stop();
-	void broadcastFrame(const retina::Frame& frame, std::uint64_t generation = 0);
+	void broadcastFrame(const retina::Frame& frame, std::uint64_t generation = 0, bool final = false);
 	bool exhibitShutdown() const { return m_exhibitShutdown.load(); }
 	bool exhibitMode() const { return !m_exhibitToken.empty(); }
 	void selectExhibitRecord(std::string key, std::uint64_t revision);
@@ -67,6 +67,7 @@ private:
 	std::uint64_t m_selectionRevision = 0;
 	bool m_exhibitApproved = false;
 	bool m_exhibitStreaming = false;
+	bool m_exhibitComplete = false;
 	bool m_exhibitCutPending = false;
 	std::chrono::steady_clock::time_point m_exhibitLease;
 

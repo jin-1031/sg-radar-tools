@@ -256,7 +256,7 @@ void MyApp::drawFrame()
 		}
 		m_server->selectExhibitRecord(key, m_controller->selectionRevision());
 		generation = m_server->exhibitPlayback();
-		if (generation != m_playbackGeneration)
+		if (generation && generation != m_playbackGeneration)
 		{
 			m_controller->reset();
 			m_playbackGeneration = generation;
@@ -267,7 +267,7 @@ void MyApp::drawFrame()
 	while (safety_counter < 8 && (!m_server->exhibitMode() || generation) && m_controller->popDueFrame(output))
 	{
 		if (m_server)
-			m_server->broadcastFrame(output.frame, generation);
+			m_server->broadcastFrame(output.frame, generation, output.final);
 		++safety_counter;
 	}
 

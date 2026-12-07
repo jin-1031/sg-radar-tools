@@ -225,6 +225,7 @@ void LaunchpadWindow::onDraw(const ImVec2& size)
 {
 	(void)size;
 
+	const auto previous = m_heldRecordName;
 	m_heldRecordName = getKeyboardHeldRecordName(m_dataset);
 
 	if (m_dataset == nullptr || m_dataset->empty())
@@ -268,7 +269,12 @@ void LaunchpadWindow::onDraw(const ImVec2& size)
 
 	if (m_controller && m_controller->exhibitMode())
 	{
-		if (m_heldRecordName) m_controller->setDefaultRecordName(*m_heldRecordName);
+		if (m_heldRecordName)
+		{
+			if (m_heldRecordName != previous && *m_heldRecordName == m_controller->getDefaultRecordName())
+				m_controller->replaySelection();
+			m_controller->setDefaultRecordName(*m_heldRecordName);
+		}
 		m_controller->setHeldRecordName(std::nullopt);
 	}
 	else if (m_controller)

@@ -239,19 +239,19 @@ void MockServer::stop()
 	}
 }
 
-void MockServer::broadcastFrame(const retina::Frame& frame, std::uint64_t generation)
+void MockServer::broadcastFrame(const retina::Frame& frame, std::uint64_t generation, bool final)
 {
 	if (!m_running.load())
 		return;
 
 	auto packet = std::make_shared<const std::vector<std::uint8_t>>(mock::encodeRetinaPacket(frame));
-	asio::post(m_io, [this, packet, generation]()
+	asio::post(m_io, [this, packet, generation, final]()
 	{
 		std::unique_lock lock(m_exhibitMutex, std::defer_lock);
 		if (exhibitMode())
 		{
 			lock.lock();
-			if (!generation || generation != m_exhibitGeneration || !m_exhibitApproved ||
+			if (!generation || generation != m_exhibitGeneration || !m_exhibitApproved || m_exhibitComplete ||
 				m_clients.size() != 1 || std::chrono::steady_clock::now() >= m_exhibitLease) return;
 			m_exhibitStreaming = true;
 		}
@@ -260,6 +260,7 @@ void MockServer::broadcastFrame(const retina::Frame& frame, std::uint64_t genera
 			if (client)
 				client->enqueue(packet);
 		}
+		if (exhibitMode() && final) m_exhibitComplete = true;
 	});
 }
 
@@ -357,6 +358,7 @@ void MockServer::selectExhibitRecord(std::string key, std::uint64_t revision)
 		if (key == m_exhibitKey && revision == m_selectionRevision) return;
 		m_selectionRevision = revision;
 		m_exhibitKey = std::move(key);
+		m_exhibitComplete = false;
 		generation = ++m_exhibitGeneration;
 		m_exhibitApproved = false;
 		m_exhibitStreaming = false;
@@ -373,7 +375,7 @@ void MockServer::selectExhibitRecord(std::string key, std::uint64_t revision)
 std::uint64_t MockServer::exhibitPlayback() const
 {
 	std::lock_guard lock(m_exhibitMutex);
-	return m_exhibitApproved && m_clientCount.load() == 1 &&
+	return !m_exhibitComplete && m_exhibitApproved && m_clientCount.load() == 1 &&
 		std::chrono::steady_clock::now() < m_exhibitLease ? m_exhibitGeneration : 0;
 }
 
@@ -436,7 +438,7 @@ std::string MockServer::exhibitResponse(const std::string& method, const std::st
 	if (method == "GET" && path == "/v1/state")
 	{
 		return std::to_string(m_exhibitGeneration) + "\n" + m_exhibitKey + "\n" +
-			(m_exhibitCutPending ? "cutting" : m_exhibitStreaming ? "streaming" :
+			(m_exhibitCutPending ? "cutting" : m_exhibitComplete ? "completed" : m_exhibitStreaming ? "streaming" :
 				m_exhibitApproved ? "approved" : "waiting") +
 			"\n" + std::to_string(m_clientCount.load()) + "\n";
 	}
@@ -448,7 +450,7 @@ std::string MockServer::exhibitResponse(const std::string& method, const std::st
 		return "OK\n";
 	}
 	const std::string id = std::to_string(m_exhibitGeneration);
-	const bool approve = path == "/v1/approve/" + id && !m_exhibitApproved;
+	const bool approve = path == "/v1/approve/" + id && !m_exhibitApproved && !m_exhibitComplete;
 	const bool renew = path == "/v1/renew/" + id && m_exhibitApproved &&
 		std::chrono::steady_clock::now() < m_exhibitLease;
 	if (method != "POST" || (!approve && !renew) || m_exhibitKey.empty() ||

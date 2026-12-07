@@ -19,6 +19,7 @@ public:
 		RandomRestart,
 		RestartFromBeginning,
 		RestartFromActivationStart,
+		StopAtEnd,
 	};
 
 	struct Output
@@ -29,6 +30,7 @@ public:
 		std::size_t totalFrames = 0;
 		std::uint32_t streamFrameCount = 0;
 		bool valid = false;
+		bool final = false;
 	};
 
 	PlaybackController();
@@ -48,7 +50,7 @@ public:
 	LoopMode getLoopMode() const;
 
 	void reset();
-	void setExhibitMode(bool enabled) { m_exhibitMode = enabled; }
+	void setExhibitMode(bool enabled);
 	bool exhibitMode() const { return m_exhibitMode; }
 	std::uint64_t selectionRevision() const { return m_selectionRevision; }
 	void replaySelection() { ++m_selectionRevision; }
@@ -83,6 +85,7 @@ private:
 	bool m_exhibitMode = false;
 	std::uint64_t m_selectionRevision = 0;
 	bool m_forceEmit = true;
+	bool m_finished = false;
 	bool m_hasEmissionClock = false;
 	std::chrono::steady_clock::time_point m_lastEmitTime;
 

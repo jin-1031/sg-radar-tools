@@ -34,6 +34,8 @@ namespace
 	{
 		switch (loop_mode)
 		{
+		case PlaybackController::LoopMode::StopAtEnd:
+			return "Stop at end";
 		case PlaybackController::LoopMode::RandomRestart:
 			return "Random restart";
 		case PlaybackController::LoopMode::RestartFromBeginning:
@@ -221,7 +223,10 @@ void ControlWindow::drawPlaybackSection()
 
 			const bool selected = record.name == default_name;
 			if (ImGui::Selectable(record.name.c_str(), selected))
+			{
+				if (selected && m_controller->exhibitMode()) m_controller->replaySelection();
 				m_controller->setDefaultRecordName(record.name);
+			}
 			if (selected)
 				ImGui::SetItemDefaultFocus();
 		}
@@ -240,7 +245,8 @@ void ControlWindow::drawPlaybackSection()
 	static const char* kLoopModeItems =
 		"Random restart\0"
 		"Restart from beginning\0"
-		"Restart from hold start\0";
+		"Restart from hold start\0"
+		"Stop at end\0";
 	ImGui::TextUnformatted("Loop mode");
 	ImGui::SetNextItemWidth(-FLT_MIN);
 	if (ImGui::Combo("##LoopMode", &loop_mode, kLoopModeItems))

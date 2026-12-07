@@ -22,7 +22,7 @@ int main()
     std::string selection;
     PointCloudDataset dataset;
     PlaybackController playback;
-    const auto sendFrame = [&] {
+    const auto sendFrame = [&](bool final = false) {
         const auto generation = server.exhibitPlayback();
         if (!generation) return;
         if (generation != lastGeneration)
@@ -41,13 +41,17 @@ int main()
                     if (const char* trace = std::getenv("ELEVSAFE_EXHIBIT_TEST_TRACE"))
                         std::ofstream(trace, std::ios::app) << output.recordName << " index=" << output.logicalFrameIndex << '\n';
                 }
-                server.broadcastFrame(output.frame, generation);
+                server.broadcastFrame(output.frame, generation, output.final);
+                if (output.final)
+                    if (const char* trace = std::getenv("ELEVSAFE_EXHIBIT_TEST_TRACE"))
+                        std::ofstream(std::string(trace) + ".completed", std::ios::app)
+                            << output.recordName << ' ' << output.logicalFrameIndex << '\n';
             }
             return;
         }
         retina::Frame frame;
         frame.frameCount = ++frameNumber;
-        server.broadcastFrame(frame, generation);
+        server.broadcastFrame(frame, generation, final);
     };
     #ifdef _WIN32
     const auto* control = _wgetenv(L"ELEVSAFE_EXHIBIT_TEST_SELECTION");
@@ -66,14 +70,15 @@ int main()
             }
             playback.setExhibitMode(true);
             playback.setDataset(&dataset);
-            playback.setLoopMode(PlaybackController::LoopMode::RestartFromBeginning);
         }
         while (!server.exhibitShutdown())
         {
             std::ifstream input{std::filesystem::path(control)};
             if (std::getline(input, selection))
             {
-                server.selectExhibitRecord(selection, 0);
+                std::uint64_t revision = 0;
+                input >> revision;
+                server.selectExhibitRecord(selection, revision);
                 playback.setDefaultRecordName(selection);
             }
             sendFrame();
@@ -81,9 +86,13 @@ int main()
         }
         return 0;
     }
+    std::string selected;
+    std::uint64_t revision = 0;
     while (std::getline(std::cin, selection) && selection != "quit")
     {
         if (selection == "frame") sendFrame();
-        else server.selectExhibitRecord(selection, 0);
+        else if (selection == "last") sendFrame(true);
+        else if (selection == "replay") server.selectExhibitRecord(selected, ++revision);
+        else { selected = selection; server.selectExhibitRecord(selected, ++revision); }
     }
 }
