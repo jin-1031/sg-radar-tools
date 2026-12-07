@@ -66,9 +66,18 @@ PlaybackController::LoopMode PlaybackController::getLoopMode() const
 	return m_loopMode;
 }
 
+void PlaybackController::setExhibitMode(bool enabled)
+{
+	if (m_exhibitMode == enabled) return;
+	m_exhibitMode = enabled;
+	m_loopMode = enabled ? LoopMode::StopAtEnd : LoopMode::RandomRestart;
+	reset();
+}
+
 void PlaybackController::reset()
 {
 	m_activeRecordName.clear();
+	m_finished = false;
 	m_nextFrameIndex = 0;
 	m_activationStartIndex = 0;
 	m_streamFrameCount = 0;
@@ -85,7 +94,7 @@ bool PlaybackController::popDueFrame(Output& out_output)
 		return false;
 	if (!reconcileActiveRecord())
 		return false;
-	if (!tryAdvanceClock())
+	if (m_finished || !tryAdvanceClock())
 		return false;
 
 	const PcDatasetRecord* record = m_dataset->findRecord(m_activeRecordName);
@@ -105,12 +114,15 @@ bool PlaybackController::popDueFrame(Output& out_output)
 	output.totalFrames = record->totalFrames;
 	output.streamFrameCount = m_streamFrameCount;
 	output.valid = true;
+	output.final = m_loopMode == LoopMode::StopAtEnd && output_frame_index == record->totalFrames - 1;
 
 	m_lastOutput = output;
 	out_output = output;
 
 	++m_nextFrameIndex;
-	if (m_nextFrameIndex >= record->totalFrames)
+	if (output.final)
+		m_finished = true;
+	else if (m_nextFrameIndex >= record->totalFrames)
 		m_nextFrameIndex = chooseLoopIndex(record->totalFrames);
 
 	return true;
@@ -202,7 +214,8 @@ bool PlaybackController::tryAdvanceClock()
 void PlaybackController::activateRecord(std::string name, std::size_t total_frames)
 {
 	m_activeRecordName = std::move(name);
-	m_activationStartIndex = chooseRandomIndex(total_frames);
+	m_finished = false;
+	m_activationStartIndex = m_exhibitMode ? 0 : chooseRandomIndex(total_frames);
 	m_nextFrameIndex = m_activationStartIndex;
 	m_forceEmit = true;
 }
@@ -223,6 +236,7 @@ std::size_t PlaybackController::chooseLoopIndex(std::size_t total_frames)
 
 	switch (m_loopMode)
 	{
+	case LoopMode::StopAtEnd: // End-of-record handling does not loop.
 	case LoopMode::RestartFromBeginning:
 		return 0;
 	case LoopMode::RestartFromActivationStart:

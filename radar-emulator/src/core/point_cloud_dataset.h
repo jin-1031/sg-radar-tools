@@ -34,6 +34,7 @@ public:
 	using ProgressCallback = std::function<void(int current_file, int total_files, const std::filesystem::path& current_path, bool completed)>;
 
 	bool loadFromFolder(const std::filesystem::path& folder_path, std::string& out_error, ProgressCallback progress_callback = {});
+	bool loadExhibitFolder(const std::filesystem::path& folder, std::string& error);
 	void clear();
 
 	bool empty() const;
@@ -46,7 +47,7 @@ public:
 	std::string getFirstAvailableRecordName() const;
 
 private:
-	bool loadRecord(const std::filesystem::path& path, std::string& out_error);
+	bool loadRecord(const std::filesystem::path& path, std::string& out_error, std::string name = {});
 
 	std::filesystem::path m_folderPath;
 	std::vector<PcDatasetRecord> m_records;

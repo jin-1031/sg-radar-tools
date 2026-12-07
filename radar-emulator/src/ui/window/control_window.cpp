@@ -34,6 +34,8 @@ namespace
 	{
 		switch (loop_mode)
 		{
+		case PlaybackController::LoopMode::StopAtEnd:
+			return "Stop at end";
 		case PlaybackController::LoopMode::RandomRestart:
 			return "Random restart";
 		case PlaybackController::LoopMode::RestartFromBeginning:
@@ -168,6 +170,11 @@ void ControlWindow::drawServerSection()
 void ControlWindow::drawDatasetSection()
 {
 	drawHeading(m_fonts.headingFont, ICON_FA_FOLDER_OPEN, "Dataset");
+	if (m_controller->exhibitMode())
+	{
+		ImGui::TextUnformatted("Select a packaged scenario in Default record or Launchpad.");
+		return;
+	}
 
 	if (MyGui::IconButton("##OpenFolder", ICON_FA_FOLDER_OPEN, "Open Folder", ImVec2(150.0f, 0.0f)))
 	{
@@ -216,12 +223,17 @@ void ControlWindow::drawPlaybackSection()
 
 			const bool selected = record.name == default_name;
 			if (ImGui::Selectable(record.name.c_str(), selected))
+			{
+				if (selected && m_controller->exhibitMode()) m_controller->replaySelection();
 				m_controller->setDefaultRecordName(record.name);
+			}
 			if (selected)
 				ImGui::SetItemDefaultFocus();
 		}
 		ImGui::EndCombo();
 	}
+	if (m_controller->exhibitMode() && ImGui::Button("Replay selected scenario"))
+		m_controller->replaySelection();
 
 	float fps = m_controller->getFps();
 	ImGui::TextUnformatted("FPS");
@@ -233,7 +245,8 @@ void ControlWindow::drawPlaybackSection()
 	static const char* kLoopModeItems =
 		"Random restart\0"
 		"Restart from beginning\0"
-		"Restart from hold start\0";
+		"Restart from hold start\0"
+		"Stop at end\0";
 	ImGui::TextUnformatted("Loop mode");
 	ImGui::SetNextItemWidth(-FLT_MIN);
 	if (ImGui::Combo("##LoopMode", &loop_mode, kLoopModeItems))
@@ -400,6 +413,7 @@ void ControlWindow::applyPendingLoadResult()
 	copyPathToBuffer(m_dataset->getFolder(), m_folderBuffer, sizeof(m_folderBuffer));
 
 	m_controller->setDataset(m_dataset);
+	if (m_controller->exhibitMode()) m_controller->replaySelection();
 	if (m_dataset->hasRecord(previous_default_name))
 		m_controller->setDefaultRecordName(previous_default_name);
 	else

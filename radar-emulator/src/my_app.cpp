@@ -24,6 +24,8 @@
 #include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <cstdlib>
+#include <string_view>
 #include <thread>
 
 #define FONT_AWESOME_PATH "../../asset/font/fa-solid-900.ttf"
@@ -37,13 +39,21 @@ MyApp& MyApp::get()
 	return *s_instance;
 }
 
-MyApp::MyApp()
+MyApp::MyApp(std::string exhibitToken, std::filesystem::path recordings) :
+	m_recordings(std::move(recordings))
 {
 	s_instance = this;
 
 	m_dataset = std::make_unique<PointCloudDataset>();
 	m_controller = std::make_unique<PlaybackController>();
-	m_server = std::make_unique<MockServer>(m_console.getOutput());
+	m_controller->setExhibitMode(!exhibitToken.empty());
+	if (m_controller->exhibitMode())
+	{
+		std::string error;
+		if (!m_dataset->loadExhibitFolder(m_recordings, error)) throw std::runtime_error(error);
+		m_controller->setDataset(m_dataset.get());
+	}
+	m_server = std::make_unique<MockServer>(m_console.getOutput(), std::move(exhibitToken));
 
 	initWindow();
 	setupWindows();
@@ -69,7 +79,7 @@ MyApp::~MyApp()
 
 void MyApp::run()
 {
-	while (!glfwWindowShouldClose(m_window))
+	while (!glfwWindowShouldClose(m_window) && !m_server->exhibitShutdown())
 	{
 		glfwPollEvents();
 
@@ -227,12 +237,37 @@ void MyApp::drawFrame()
 		if (window->isOpen())
 			window->draw(ImVec2(-1.0f, -1.0f));
 
+	std::uint64_t generation = 0;
+	if (m_server->exhibitMode())
+	{
+		std::string key;
+		const auto& selected = m_controller->getDefaultRecordName();
+		if (m_dataset->hasRecord(selected))
+		{
+			std::error_code error;
+			const auto candidate = std::filesystem::canonical(
+				m_dataset->getFolder() / std::filesystem::path(std::u8string(selected.begin(), selected.end())), error);
+			const auto relative = candidate.lexically_relative(m_recordings);
+			if (!error && !relative.empty() && *relative.begin() != "..")
+			{
+				const auto utf8 = relative.generic_u8string();
+				key.assign(utf8.begin(), utf8.end());
+			}
+		}
+		m_server->selectExhibitRecord(key, m_controller->selectionRevision());
+		generation = m_server->exhibitPlayback();
+		if (generation && generation != m_playbackGeneration)
+		{
+			m_controller->reset();
+			m_playbackGeneration = generation;
+		}
+	}
 	PlaybackController::Output output;
 	int safety_counter = 0;
-	while (safety_counter < 8 && m_controller->popDueFrame(output))
+	while (safety_counter < 8 && (!m_server->exhibitMode() || generation) && m_controller->popDueFrame(output))
 	{
 		if (m_server)
-			m_server->broadcastFrame(output.frame);
+			m_server->broadcastFrame(output.frame, generation, output.final);
 		++safety_counter;
 	}
 
@@ -271,11 +306,23 @@ void MyApp::glfwIconifyCallback(GLFWwindow* window, int iconified)
 		app->m_windowMinimized = (iconified != 0);
 }
 
-int main()
+int main(int argc, char** argv)
 {
 	try
 	{
-		MyApp app;
+		std::string token;
+		std::filesystem::path recordings;
+		if (argc > 1 && std::string_view(argv[1]) == "--exhibit")
+		{
+			const char* secret = std::getenv("ELEVSAFE_EXHIBIT_TOKEN");
+			const wchar_t* folder = _wgetenv(L"ELEVSAFE_EXHIBIT_RECORDINGS");
+			token = secret ? secret : "";
+			if (token.size() != 64 || token.find_first_not_of("0123456789abcdef") != std::string::npos || !folder)
+				throw std::runtime_error("Start exhibit mode through the ElevSafe launcher.");
+			recordings = std::filesystem::canonical(std::filesystem::path(folder));
+			if (!std::filesystem::is_directory(recordings)) throw std::runtime_error("Exhibit recordings folder is missing.");
+		}
+		MyApp app(std::move(token), std::move(recordings));
 		app.run();
 		return 0;
 	}

@@ -176,3 +176,24 @@ PCR 자체를 읽는 Python 예시는 `tools/pcr/example.py`, C++ Reader/Writer�
 코드는 [MIT License](LICENSE)를 따르며 원본 저작권 `Copyright (c) 2026 www.dandevlog.com`을 유지합니다.
 서드파티 라이선스는 [common/thirdparty/NOTICE.txt](common/thirdparty/NOTICE.txt)에 정리돼 있습니다.
 Font Awesome 폰트는 SIL OFL 1.1이며 [폰트 라이선스](asset/font/LICENSE.txt)를 함께 제공합니다.
+
+### ElevSafe 시연 모드
+
+ElevSafe의 공통 실행기가 `radar-emulator.exe --exhibit`를 실행하면, 지정된 녹화 폴더의
+회차별 PCR이 상대 경로 이름으로 표시됩니다. Default record 또는 Launchpad에서 선택하고,
+같은 파일을 다시 처음부터 재생하려면 **Replay selected scenario**를 누릅니다. Launchpad의
+선택은 시연 모드에서 유지됩니다.
+
+시연 모드에서는 레이더 TCP 29172를 loopback에 바인딩합니다. 8000의 기존 상태 확인과
+레이더 패킷은 그대로 사용하며, 별도 loopback 19800의 인증된 `/v1` 제어로 송출을 승인합니다.
+`GET /v1/state`는 요청 번호, 선택된 PCR 경로, 단계, TCP 클라이언트 수를 반환합니다.
+`streaming` 단계에서만 해당 PCR이 송출 중입니다. 승인과 갱신은 현재 요청 번호에 한하며,
+승인 전에는 프레임을 보내지 않습니다. 제어권이 만료되면 TCP 세션을 끊고 새 승인을 기다립니다.
+일반 실행 중에는 이 제어 포트를 열지 않습니다.
+
+### 시연 모드 재생 종료
+
+`--exhibit`는 기본으로 `Stop at end`를 사용합니다. 마지막 프레임을 한 번 전송한 뒤
+현재 승인으로는 더 이상 재생하지 않습니다. 같은 PCR을 다시 보려면 `Replay selected
+scenario`를 누르세요. 새 TCP 연결과 ElevSafe 런처의 승인을 거쳐 0번 프레임부터 시작합니다.
+일반 실행의 기본 루프는 그대로입니다.
