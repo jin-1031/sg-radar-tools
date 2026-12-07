@@ -7,6 +7,8 @@
 #include "device/mock_server.h"
 #include "ui/window/control_window.h"
 #include "ui/window/launchpad_window.h"
+#include "ui/font_assets.h"
+#include <radar-studio/src/ui/korean_font.h>
 
 #include <common/ui/imgui_custom.h>
 #include <common/ui/window/console_window.h>
@@ -28,7 +30,6 @@
 #include <string_view>
 #include <thread>
 
-#define FONT_AWESOME_PATH "../../asset/font/fa-solid-900.ttf"
 #define CONSOLAS_FONT_PATH "C:/Windows/Fonts/consola.ttf"
 
 MyApp* MyApp::s_instance = nullptr;
@@ -156,24 +157,53 @@ void MyApp::loadFonts()
 {
 	namespace fs = std::filesystem;
 
-	ImGuiIO& io = ImGui::GetIO();
+    ImGuiIO& io = ImGui::GetIO();
+    auto& log = m_console.getOutput();
+    const auto iconFile = font_assets::findFontAwesome(font_assets::executablePath(log), log);
+    const auto iconPath = os::text::pathToUtf8(iconFile);
+    const auto mergeIcons = [&](const char* role, float size)
+    {
+        if (iconFile.empty()) return; // All attempted paths were reported by the resolver.
+        try
+        {
+            if (!MyGui::mergeFont(iconPath.c_str(), size))
+                log << "[error] font: Font Awesome merge role=" << role << " path=" << iconPath
+                    << " code=none category=font message=font load/merge failed\n";
+        }
+        catch (const fs::filesystem_error& error)
+        {
+            log << "[error] font: Font Awesome merge role=" << role << " path=" << iconPath
+                << " code=" << error.code().value() << " category=" << error.code().category().name()
+                << " message=" << os::text::errorMessageUtf8(error.code()) << '\n';
+        }
+    };
 
-	if (fs::exists(CONSOLAS_FONT_PATH))
+    if (fs::exists(CONSOLAS_FONT_PATH))
 	{
 		m_fonts.baseFont = io.Fonts->AddFontFromFileTTF(CONSOLAS_FONT_PATH, 18.0f);
-		MyGui::mergeFont(FONT_AWESOME_PATH, 18.0f);
+		mergeIcons("base", 18.0f);
+		if (!radar_ui::mergeKoreanFont(*io.Fonts, "C:/Windows/Fonts/malgun.ttf", 18.0f))
+			m_console.getOutput() << "[warning] font: Korean fallback unavailable; keeping existing fonts\n";
 		m_fonts.headingFont = io.Fonts->AddFontFromFileTTF(CONSOLAS_FONT_PATH, 24.0f);
-		MyGui::mergeFont(FONT_AWESOME_PATH, 24.0f);
+		mergeIcons("heading", 24.0f);
+		if (!radar_ui::mergeKoreanFont(*io.Fonts, "C:/Windows/Fonts/malgun.ttf", 24.0f))
+			m_console.getOutput() << "[warning] font: Korean fallback unavailable; keeping existing fonts\n";
 		m_fonts.statusFont = io.Fonts->AddFontFromFileTTF(CONSOLAS_FONT_PATH, 20.0f);
-		MyGui::mergeFont(FONT_AWESOME_PATH, 20.0f);
+		mergeIcons("status", 20.0f);
+		if (!radar_ui::mergeKoreanFont(*io.Fonts, "C:/Windows/Fonts/malgun.ttf", 20.0f))
+			m_console.getOutput() << "[warning] font: Korean fallback unavailable; keeping existing fonts\n";
 		m_fonts.padFont = io.Fonts->AddFontFromFileTTF(CONSOLAS_FONT_PATH, 42.0f);
-		MyGui::mergeFont(FONT_AWESOME_PATH, 36.0f);
+		mergeIcons("pad", 36.0f);
+		if (!radar_ui::mergeKoreanFont(*io.Fonts, "C:/Windows/Fonts/malgun.ttf", 42.0f))
+			m_console.getOutput() << "[warning] font: Korean fallback unavailable; keeping existing fonts\n";
 	}
 
 	if (m_fonts.baseFont == nullptr)
 	{
 		m_fonts.baseFont = io.Fonts->AddFontDefault();
-		MyGui::mergeFont(FONT_AWESOME_PATH, 16.0f);
+		mergeIcons("fallback", 16.0f);
+		if (!radar_ui::mergeKoreanFont(*io.Fonts, "C:/Windows/Fonts/malgun.ttf", 16.0f))
+			m_console.getOutput() << "[warning] font: Korean fallback unavailable; keeping existing fonts\n";
 		m_fonts.headingFont = m_fonts.baseFont;
 		m_fonts.statusFont = m_fonts.baseFont;
 		m_fonts.padFont = m_fonts.baseFont;

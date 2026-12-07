@@ -5,6 +5,7 @@
 
 #include <common/os/dialog.h>
 #include <common/os/network.h>
+#include <common/util/utf8.h>
 #include <common/ui/imgui_custom.h>
 
 #include <imgui.h>
@@ -14,6 +15,7 @@
 #include <filesystem>
 #include <sstream>
 #include <string>
+#include <stdexcept>
 #include <utility>
 
 namespace
@@ -22,12 +24,13 @@ namespace
 
 	void copyPathToBuffer(const std::filesystem::path& path, char* buffer, std::size_t buffer_size)
 	{
-		const std::string text = path.string();
+		const std::string text = os::text::pathToUtf8(path);
 		if (buffer_size == 0)
 			return;
 
-		std::strncpy(buffer, text.c_str(), buffer_size - 1);
-		buffer[buffer_size - 1] = '\0';
+		if (text.size() >= buffer_size)
+			throw std::length_error("Folder exceeds the UTF-8 input buffer capacity");
+		std::memcpy(buffer, text.c_str(), text.size() + 1);
 	}
 
 	const char* loopModeLabel(PlaybackController::LoopMode loop_mode)
@@ -52,7 +55,7 @@ namespace
 		std::ostringstream oss;
 		oss << (completed ? "Loaded " : "Loading ")
 			<< "(" << current_file << "/" << total_files << ") "
-			<< file_path.filename().string();
+			<< os::text::pathToUtf8(file_path.filename());
 		return oss.str();
 	}
 
@@ -179,10 +182,21 @@ void ControlWindow::drawDatasetSection()
 	if (MyGui::IconButton("##OpenFolder", ICON_FA_FOLDER_OPEN, "Open Folder", ImVec2(150.0f, 0.0f)))
 	{
 		char selected_path[kFolderBufferSize] = {};
-		std::strncpy(selected_path, m_folderBuffer, sizeof(selected_path) - 1);
 		const auto result = os::openFolderDialog("Select Gesture Folder", selected_path, sizeof(selected_path));
 		if (result == os::FileDialogResult::OK)
-			startLoadingFolder(selected_path);
+		{
+			// The shared dialog returns ACP bytes; ImGui buffers are UTF-8.
+			try
+			{
+				const auto path = os::text::dialogPathToNative(selected_path);
+				const auto text = os::text::pathToUtf8(path);
+				startLoadingFolder(text.c_str());
+			}
+			catch (const std::exception& error)
+			{
+				log() << "[error] dataset: " << error.what() << "\n";
+			}
+		}
 		else if (result == os::FileDialogResult::ErrorUnknown)
 			log() << "[error] dataset: failed to open folder dialog\n";
 	}
@@ -201,7 +215,7 @@ void ControlWindow::drawDatasetSection()
 
 	beginField("Classes");
 	ImGui::Text("%zu", m_dataset->getRecords().size());
-	drawField("Folder", m_dataset->getFolder().string().c_str());
+	drawField("Folder", os::text::pathToUtf8(m_dataset->getFolder()).c_str());
 }
 
 void ControlWindow::drawPlaybackSection()
@@ -338,7 +352,18 @@ bool ControlWindow::startLoadingFolder(const char* folder_path)
 	if (m_loaderThread.joinable())
 		m_loaderThread.join();
 
-	const std::filesystem::path requested_folder = folder_path;
+	std::filesystem::path requested_folder;
+	try
+	{
+		requested_folder = os::text::pathFromUtf8(folder_path);
+		if (os::text::pathToUtf8(requested_folder).size() >= sizeof(m_folderBuffer))
+			throw std::length_error("Folder exceeds the UTF-8 input buffer capacity");
+	}
+	catch (const std::exception& error)
+	{
+		log() << "[error] dataset: " << error.what() << "\n";
+		return false;
+	}
 	m_loadingActive = true;
 	m_loadingReady = false;
 
@@ -348,7 +373,7 @@ bool ControlWindow::startLoadingFolder(const char* folder_path)
 		m_loadingStatus = "Preparing load...";
 	}
 
-	log() << "[info] dataset: scanning " << requested_folder.string() << "\n";
+	log() << "[info] dataset: scanning " << os::text::pathToUtf8(requested_folder) << "\n";
 
 	m_loaderThread = std::thread([this, requested_folder]()
 	{
@@ -419,7 +444,7 @@ void ControlWindow::applyPendingLoadResult()
 	else
 		m_controller->setDefaultRecordName(m_dataset->getFirstAvailableRecordName());
 
-	log() << "[info] dataset: completed loading " << result->folderPath.string() << "\n";
+	log() << "[info] dataset: completed loading " << os::text::pathToUtf8(result->folderPath) << "\n";
 }
 
 void ControlWindow::joinLoaderIfReady()

@@ -1,5 +1,7 @@
 #include "point_cloud_dataset.h"
 
+#include <common/util/utf8.h>
+
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -19,7 +21,7 @@ namespace
 
 	std::string filenameOf(const std::filesystem::path& path)
 	{
-		return path.filename().string();
+		return os::text::pathToUtf8(path.filename());
 	}
 
 	int compareNaturalIgnoreCase(std::string_view lhs, std::string_view rhs)
@@ -102,7 +104,7 @@ namespace
 		{
 			if (ec)
 			{
-				out_error = "Failed to scan folder: " + folder_path.string();
+				out_error = "Failed to scan folder: " + os::text::pathToUtf8(folder_path);
 				return {};
 			}
 
@@ -181,13 +183,13 @@ bool PointCloudDataset::loadFromFolder(const std::filesystem::path& folder_path,
 	std::error_code ec;
 	if (!std::filesystem::exists(folder_path, ec) || ec)
 	{
-		out_error = "Folder does not exist: " + folder_path.string();
+		out_error = "Folder does not exist: " + os::text::pathToUtf8(folder_path);
 		return false;
 	}
 
 	if (!std::filesystem::is_directory(folder_path, ec) || ec)
 	{
-		out_error = "Path is not a directory: " + folder_path.string();
+		out_error = "Path is not a directory: " + os::text::pathToUtf8(folder_path);
 		return false;
 	}
 
@@ -199,7 +201,7 @@ bool PointCloudDataset::loadFromFolder(const std::filesystem::path& folder_path,
 	}
 	if (candidates.empty())
 	{
-		out_error = "No .pcr files were found in: " + folder_path.string();
+		out_error = "No .pcr files were found in: " + os::text::pathToUtf8(folder_path);
 		return false;
 	}
 
@@ -254,7 +256,7 @@ bool PointCloudDataset::loadRecord(const std::filesystem::path& path, std::strin
 	std::ifstream input(path, std::ios::binary);
 	if (!input.is_open())
 	{
-		out_error = "Failed to open file: " + path.string();
+		out_error = "Failed to open file: " + os::text::pathToUtf8(path);
 		return false;
 	}
 
@@ -263,7 +265,7 @@ bool PointCloudDataset::loadRecord(const std::filesystem::path& path, std::strin
 
 	if (!record.recorder.deserializeFromStream(input))
 	{
-		out_error = "Failed to load .pcr file: " + path.string();
+		out_error = "Failed to load .pcr file: " + os::text::pathToUtf8(path);
 		return false;
 	}
 
