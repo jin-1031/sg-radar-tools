@@ -226,7 +226,30 @@ bool PointCloudDataset::loadFromFolder(const std::filesystem::path& folder_path,
 	return true;
 }
 
-bool PointCloudDataset::loadRecord(const std::filesystem::path& path, std::string& out_error)
+bool PointCloudDataset::loadExhibitFolder(const std::filesystem::path& folder, std::string& error)
+{
+	clear();
+	for (const auto& entry : std::filesystem::recursive_directory_iterator(folder))
+	{
+		if (!entry.is_regular_file() || !isPcrFile(entry.path())) continue;
+		const auto relative = entry.path().lexically_relative(folder).generic_u8string();
+		if (!loadRecord(entry.path(), error, { relative.begin(), relative.end() }))
+		{
+			clear();
+			return false;
+		}
+	}
+	if (m_records.empty())
+	{
+		error = "No PCR recordings in the exhibit package.";
+		return false;
+	}
+	sortRecordsByName(m_records);
+	m_folderPath = folder;
+	return true;
+}
+
+bool PointCloudDataset::loadRecord(const std::filesystem::path& path, std::string& out_error, std::string name)
 {
 	std::ifstream input(path, std::ios::binary);
 	if (!input.is_open())
@@ -236,7 +259,7 @@ bool PointCloudDataset::loadRecord(const std::filesystem::path& path, std::strin
 	}
 
 	PcDatasetRecord record;
-	record.name = filenameOf(path);
+	record.name = name.empty() ? filenameOf(path) : std::move(name);
 
 	if (!record.recorder.deserializeFromStream(input))
 	{

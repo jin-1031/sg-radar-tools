@@ -266,6 +266,11 @@ void LaunchpadWindow::onDraw(const ImVec2& size)
 	}
 	ImGui::EndChild();
 
-	if (m_controller)
+	if (m_controller && m_controller->exhibitMode())
+	{
+		if (m_heldRecordName) m_controller->setDefaultRecordName(*m_heldRecordName);
+		m_controller->setHeldRecordName(std::nullopt);
+	}
+	else if (m_controller)
 		m_controller->setHeldRecordName(m_heldRecordName);
 }

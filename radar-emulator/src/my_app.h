@@ -4,7 +4,10 @@
 
 #include <common/util/debug_console.h>
 
+#include <cstdint>
+#include <filesystem>
 #include <memory>
+#include <string>
 #include <vector>
 
 struct GLFWwindow;
@@ -19,7 +22,7 @@ class MyApp
 public:
 	static MyApp& get();
 
-	MyApp();
+	MyApp(std::string exhibitToken, std::filesystem::path recordings);
 	~MyApp();
 
 	void run();
@@ -49,6 +52,8 @@ private:
 	GLFWwindow* m_window = nullptr;
 	bool m_windowMinimized = false;
 	bool m_dockLayoutInitialized = false;
+	std::filesystem::path m_recordings;
+	std::uint64_t m_playbackGeneration = 0;
 
 	std::unique_ptr<PointCloudDataset> m_dataset;
 	std::unique_ptr<PlaybackController> m_controller;

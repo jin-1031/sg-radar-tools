@@ -202,7 +202,7 @@ bool PlaybackController::tryAdvanceClock()
 void PlaybackController::activateRecord(std::string name, std::size_t total_frames)
 {
 	m_activeRecordName = std::move(name);
-	m_activationStartIndex = chooseRandomIndex(total_frames);
+	m_activationStartIndex = m_exhibitMode ? 0 : chooseRandomIndex(total_frames);
 	m_nextFrameIndex = m_activationStartIndex;
 	m_forceEmit = true;
 }

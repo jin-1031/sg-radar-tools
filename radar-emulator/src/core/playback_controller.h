@@ -48,6 +48,10 @@ public:
 	LoopMode getLoopMode() const;
 
 	void reset();
+	void setExhibitMode(bool enabled) { m_exhibitMode = enabled; }
+	bool exhibitMode() const { return m_exhibitMode; }
+	std::uint64_t selectionRevision() const { return m_selectionRevision; }
+	void replaySelection() { ++m_selectionRevision; }
 	bool popDueFrame(Output& out_output);
 
 	const Output& getLastOutput() const;
@@ -76,6 +80,8 @@ private:
 
 	float m_fps = 20.0f;
 	LoopMode m_loopMode = LoopMode::RandomRestart;
+	bool m_exhibitMode = false;
+	std::uint64_t m_selectionRevision = 0;
 	bool m_forceEmit = true;
 	bool m_hasEmissionClock = false;
 	std::chrono::steady_clock::time_point m_lastEmitTime;
