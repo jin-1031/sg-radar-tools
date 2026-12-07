@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <string_view>
 
 namespace
 {
@@ -535,7 +536,11 @@ bool MyGui::mergeFont(const char* path, float size)
 		return false;
 	if (size <= 0.0f)
 		size = io.FontDefault != nullptr ? io.FontDefault->LegacySize : 16.0f;
-	if (!std::filesystem::exists(path))
+	// ImGui accepts UTF-8 filenames, including Windows font paths.
+	std::error_code error;
+	const std::string_view bytes(path);
+	const std::filesystem::path fontPath(std::u8string(bytes.begin(), bytes.end()));
+	if (!std::filesystem::is_regular_file(fontPath, error))
 		return false;
 
 	static const ImWchar kRanges[] = { ICON_MIN_FA, ICON_MAX_FA, 0 };

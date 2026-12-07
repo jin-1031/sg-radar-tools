@@ -52,6 +52,8 @@ git clone https://github.com/jin-1031/sg-radar-tools.git sg-radar-tools-elevsafe
 Set-Location .\sg-radar-tools-elevsafe
 ```
 
+기존 설치는 변경사항을 보존한 뒤 저장소 루트의 main 브랜치에서 `git pull --ff-only origin main`으로 갱신합니다.
+
 Visual Studio에서 `sg-radar-tools.slnx`를 열고 **Release | x64**로 솔루션을 빌드합니다.
 명령줄에서는 **Developer PowerShell for VS 2022**를 열고 저장소 루트에서 실행합니다.
 
@@ -79,8 +81,13 @@ Push-Location .\bin\radar-emulator
 Pop-Location
 ```
 
-프로그램 폴더를 작업 디렉터리로 사용해야 상대 경로의 폰트와 `imgui.ini`를 읽을 수 있습니다.
-실행 파일만 다른 폴더로 옮기지 않습니다.
+Studio는 해당 실행 폴더를 작업 디렉터리로 사용합니다. Emulator는 저장소 루트에서 `.\bin\radar-emulator\radar-emulator.exe`로 실행해도 Font Awesome을 찾습니다. 두 프로그램 모두 `imgui.ini`는 작업 디렉터리 기준입니다.
+
+Emulator는 EXE 폴더에서 시작해 상위 폴더의 `asset/font/fa-solid-900.ttf`를 찾습니다. 배포 시 `bin/radar-emulator/radar-emulator.exe`와 저장소의 `asset/font/`를 같은 트리 안에 유지합니다. 아이콘이 빠지면 Emulator Console의 폰트 경로, 탐색 실패 및 병합 오류를 확인합니다. Windows의 Consolas와 맑은 고딕을 사용할 수 있으면 영문과 한글에 사용합니다.
+
+일반 모드의 Folder 입력과 PCR 이름은 UTF-8로 표시하고, 파일은 Windows 네이티브 경로로 엽니다. 한글·공백 경로를 사용할 수 있으며 입력 버퍼를 넘는 경로는 거부합니다. Windows 폴더 선택 대화상자는 시스템 코드 페이지에서 표현할 수 없는 문자를 잃을 수 있습니다. 이 경우 Folder 입력에 경로를 직접 붙여넣습니다.
+
+서버 시작이 실패하면 Console에서 `stage`, `address`, `port`, `code`, `category`, `message`를 확인합니다. 일반 모드는 HTTP 8000과 Radar TCP 29172를 모든 IPv4 인터페이스에 바인드합니다. ElevSafe 실행기의 `--exhibit` 모드는 HTTP 8000을 유지하고 Radar TCP 29172와 승인 채널 19800을 루프백에 바인드합니다. 시연 재생은 아래의 승인 및 종료 규칙을 따릅니다.
 
 Emulator에서는 **Open Folder**로 PCR 폴더를 열고 **Default record**, **FPS**, **Loop mode**를 설정합니다.
 Launchpad 버튼을 누르는 동안 해당 파일을 송출하고, 놓으면 기본 파일로 돌아갑니다.

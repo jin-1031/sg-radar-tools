@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "mock_protocol.h"
+#include "startup_error.h"
 
 #include <algorithm>
 #include <array>
@@ -108,68 +109,50 @@ bool MockServer::start()
 	m_io.restart();
 	m_workGuard = std::make_unique<asio::executor_work_guard<asio::io_context::executor_type>>(asio::make_work_guard(m_io));
 
+	const retina::tcp::endpoint httpEndpoint(retina::tcp::v4(), mock::kHttpPort);
+	const retina::tcp::endpoint deviceEndpoint(exhibitMode() ? asio::ip::address_v4::loopback() :
+		asio::ip::address_v4::any(), mock::kDevicePort);
+	const auto startError = [this](const char* stage, const retina::tcp::endpoint& endpoint, const std::error_code& error) {
+		setLastError(mock::startupError(stage, endpoint.address().to_string(), endpoint.port(), error));
+		stop();
+		return false;
+	};
+
 	std::error_code ec;
 	m_httpAcceptor = std::make_unique<retina::tcp::acceptor>(m_io);
 	m_httpAcceptor->open(retina::tcp::v4(), ec);
 	if (ec)
-	{
-		setLastError("Failed to open HTTP acceptor.");
-		stop();
-		return false;
-	}
+		return startError("open", httpEndpoint, ec);
 	m_httpAcceptor->set_option(asio::socket_base::reuse_address(true), ec);
-	m_httpAcceptor->bind(retina::tcp::endpoint(retina::tcp::v4(), mock::kHttpPort), ec);
+	m_httpAcceptor->bind(httpEndpoint, ec);
 	if (ec)
-	{
-		setLastError("Failed to bind HTTP port 8000.");
-		stop();
-		return false;
-	}
+		return startError("bind", httpEndpoint, ec);
 	m_httpAcceptor->listen(kServerListenBacklog, ec);
 	if (ec)
-	{
-		setLastError("Failed to listen on HTTP port 8000.");
-		stop();
-		return false;
-	}
+		return startError("listen", httpEndpoint, ec);
 
 	m_deviceAcceptor = std::make_unique<retina::tcp::acceptor>(m_io);
 	m_deviceAcceptor->open(retina::tcp::v4(), ec);
 	if (ec)
-	{
-		setLastError("Failed to open device acceptor.");
-		stop();
-		return false;
-	}
+		return startError("open", deviceEndpoint, ec);
 	m_deviceAcceptor->set_option(asio::socket_base::reuse_address(true), ec);
-	m_deviceAcceptor->bind(retina::tcp::endpoint(exhibitMode() ?
-		asio::ip::address_v4::loopback() : asio::ip::address_v4::any(), mock::kDevicePort), ec);
+	m_deviceAcceptor->bind(deviceEndpoint, ec);
 	if (ec)
-	{
-		setLastError("Failed to bind device port 29172.");
-		stop();
-		return false;
-	}
+		return startError("bind", deviceEndpoint, ec);
 	m_deviceAcceptor->listen(kServerListenBacklog, ec);
 	if (ec)
-	{
-		setLastError("Failed to listen on device port 29172.");
-		stop();
-		return false;
-	}
+		return startError("listen", deviceEndpoint, ec);
 
 	if (exhibitMode())
 	{
 		m_exhibitAcceptor = std::make_unique<retina::tcp::acceptor>(m_io);
+		const retina::tcp::endpoint endpoint(asio::ip::address_v4::loopback(), 19800);
 		m_exhibitAcceptor->open(retina::tcp::v4(), ec);
-		if (!ec) m_exhibitAcceptor->bind({asio::ip::address_v4::loopback(), 19800}, ec);
-		if (!ec) m_exhibitAcceptor->listen(kServerListenBacklog, ec);
-		if (ec)
-		{
-			setLastError("Failed to listen on loopback exhibit control port 19800.");
-			stop();
-			return false;
-		}
+		if (ec) return startError("open", endpoint, ec);
+		m_exhibitAcceptor->bind(endpoint, ec);
+		if (ec) return startError("bind", endpoint, ec);
+		m_exhibitAcceptor->listen(kServerListenBacklog, ec);
+		if (ec) return startError("listen", endpoint, ec);
 	}
 	m_running = true;
 	startHttpAccept();
