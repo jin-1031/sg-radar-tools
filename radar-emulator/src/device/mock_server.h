@@ -65,6 +65,7 @@ private:
 	std::string m_exhibitKey;
 	std::uint64_t m_exhibitGeneration = 0;
 	std::uint64_t m_selectionRevision = 0;
+	std::uint64_t m_selectionEpoch = 0;
 	bool m_exhibitApproved = false;
 	bool m_exhibitStreaming = false;
 	bool m_exhibitComplete = false;
