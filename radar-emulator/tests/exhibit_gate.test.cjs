@@ -80,6 +80,8 @@ async function firstFrame(socket) {
     await once(socket, 'close', { signal });
     const expired = await waitFor(s => s[2] === 'waiting' && s[0] !== selected[0]);
     assert.equal(expired[1], selected[1]);
+    assert.equal(selected[4], selected[0]);
+    assert.equal(expired[4], selected[0]);
     socket = await client();
     await waitFor(s => s[3] === '1');
     assert.equal((await control('approve/' + expired[0], { method: 'POST' })).status, 200);
@@ -103,6 +105,7 @@ async function firstFrame(socket) {
     await endOfReplay;
     const replay = await waitFor(s => s[2] === 'waiting' && s[0] !== finishedReconnected[0]);
     assert.equal(replay[1], finished[1]);
+    assert.equal(replay[4], replay[0]);
     socket = await client();
     await waitFor(s => s[3] === '1');
     assert.equal((await control('approve/' + replay[0], { method: 'POST' })).status, 200);

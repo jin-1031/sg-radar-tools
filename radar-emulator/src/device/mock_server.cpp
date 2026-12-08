@@ -343,6 +343,7 @@ void MockServer::selectExhibitRecord(std::string key, std::uint64_t revision)
 		m_exhibitKey = std::move(key);
 		m_exhibitComplete = false;
 		generation = ++m_exhibitGeneration;
+	m_selectionEpoch = generation;
 		m_exhibitApproved = false;
 		m_exhibitStreaming = false;
 		m_exhibitCutPending = true;
@@ -423,7 +424,7 @@ std::string MockServer::exhibitResponse(const std::string& method, const std::st
 		return std::to_string(m_exhibitGeneration) + "\n" + m_exhibitKey + "\n" +
 			(m_exhibitCutPending ? "cutting" : m_exhibitComplete ? "completed" : m_exhibitStreaming ? "streaming" :
 				m_exhibitApproved ? "approved" : "waiting") +
-			"\n" + std::to_string(m_clientCount.load()) + "\n";
+			"\n" + std::to_string(m_clientCount.load()) + "\n" + std::to_string(m_selectionEpoch) + "\n";
 	}
 	if (method == "POST" && path == "/v1/shutdown")
 	{
